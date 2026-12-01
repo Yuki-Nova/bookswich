@@ -65,7 +65,25 @@ function openUpload() {
 // 解析中的书（顶栏进度徽标用）
 const busyBook = computed(() => (books.value || []).find(b => b.parse_status === 'parsing'))
 
+const isLight = ref(false)
+function syncThemeState() {
+  try {
+    const t = localStorage.getItem('shiro-theme') || 'dark'
+    isLight.value = t === 'light'
+    document.documentElement.setAttribute('data-theme', isLight.value ? 'light' : 'dark')
+  } catch {
+    isLight.value = false
+  }
+}
+function toggleTheme() {
+  isLight.value = !isLight.value
+  const next = isLight.value ? 'light' : 'dark'
+  document.documentElement.setAttribute('data-theme', next)
+  try { localStorage.setItem('shiro-theme', next) } catch {}
+}
+
 onMounted(() => {
+  syncThemeState()
   if (loggedIn.value) { refreshBooks(); refreshQuota(); refreshSettings() }
 })
 </script>
@@ -113,6 +131,9 @@ onMounted(() => {
             <span class="dot"></span>Obsidian 已连接
           </span>
           <button class="btn sm" @click="openUpload">＋ 上传 PDF</button>
+          <button class="btn ghost sm" @click="toggleTheme" :title="isLight ? '切换至夜·松烟墨' : '切换至昼·雪竹纸'">
+            {{ isLight ? '夜读' : '昼纸' }}
+          </button>
           <button class="btn ghost sm" @click="onLogout" title="退出登录">退出</button>
         </div>
       </div>

@@ -4,26 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="bookswich · 教材 PDF → Markdown 处理工具" />
-    <title>bookswich · 教材 → Markdown 工作台</title>
+    <title>bookswich · 教材校勘工作台</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- 字体与博客同源（Inter + Noto Serif SC）；media=print + onload 异步加载，
-         外网不可达时不会拖住首屏，无 JS 场景由 noscript 兜底 -->
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
-      media="print"
-      onload="this.media='all'"
-    />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
-      />
-    </noscript>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('shiro-theme') || 'dark';
+          if (t === 'light') {
+            document.documentElement.setAttribute('data-theme', 'light');
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body>
+  <body data-mode="wenku" data-surface="workbench">
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

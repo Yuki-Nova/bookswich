@@ -51,18 +51,18 @@ async function login() {
 <style scoped>
 .login-wrap { display: flex; align-items: center; justify-content: center; min-height: 100vh;
   background: var(--bg); }
-.login-card { width: 320px; padding: 40px 32px; border-radius: 14px; text-align: center;
-  background: var(--surface-1); border: 1px solid var(--accent-soft);
-  box-shadow: 0 12px 40px rgba(0,0,0,.4); }
-.login-logo { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 14px;
-  background: var(--grad); color: var(--on-accent);
-  display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; }
-.login-title { margin: 0 0 4px; font-size: 22px; color: var(--text); }
-.login-sub { margin: 0 0 26px; font-size: 13px; color: var(--text-2); }
-.login-input { width: 100%; padding: 11px 14px; margin-bottom: 16px; border-radius: 8px;
-  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font-size: 15px;
+.login-card { width: 320px; padding: 36px 28px; border-radius: 0; text-align: center;
+  background: var(--surface-1); border: 1px solid var(--line-strong); }
+.login-logo { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 0;
+  background: var(--seal); color: var(--bg);
+  display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700;
+  font-family: var(--font-serif); }
+.login-title { margin: 0 0 4px; font-size: 20px; color: var(--text); font-family: var(--font-serif); letter-spacing: 0.06em; }
+.login-sub { margin: 0 0 24px; font-size: 12.5px; color: var(--text-2); }
+.login-input { width: 100%; padding: 10px 12px; margin-bottom: 16px; border-radius: 0;
+  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font-size: 14px;
   box-sizing: border-box; }
 .login-input:focus { outline: none; border-color: var(--accent); }
-.login-btn { width: 100%; padding: 11px; font-size: 15px; }
+.login-btn { width: 100%; padding: 10px; font-size: 14px; }
 .login-error { margin: 12px 0 0; color: var(--err); font-size: 13px; }
 </style>

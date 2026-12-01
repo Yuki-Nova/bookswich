@@ -32,12 +32,12 @@ export const REQUIRED_TEXT = [
   '章节对比',               // ComparePanel tab 标签
 ]
 
-/** 必须出现的 CSS 设计 token / 签名样式（暗色工作台 v3 的锚点）。匹配时容忍压缩（去空白）。 */
+/** 必须出现的 CSS 设计 token / 签名样式（清峻文库校勘台的不变量）。匹配时容忍压缩（去空白）。 */
 export const REQUIRED_CSS = [
-  '--accent: #e05256',   // 朱砂印签名色（2026-10-03 由金 #e5b14f 统一而来）
-  '--bg: #121417',       // 玄墨画布（与博客暗色态同源）
+  '--seal: #e56450',     // 朱砂印（松烟墨夜读）
+  '--bg: #13161a',       // 松烟墨纸画布
   'color-scheme: dark',  // 深色模式声明（压缩后为 color-scheme:dark）
-  '.rail',               // MinerU 式可折叠边栏
+  '.rail',               // 可折叠书库边栏
   '.workspace',
 ]
 
