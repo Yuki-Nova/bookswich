@@ -1,4 +1,4 @@
-"""exporter 导出逻辑正式单测（pytest）。
+r"""exporter 导出逻辑正式单测（pytest）。
 
 运行：cd backend && .venv\Scripts\python -m pytest
 

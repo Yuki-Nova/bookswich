@@ -86,13 +86,66 @@ def test_upload_many_existing_skipped(uploader):
     assert fake.head_calls == ["k/a.jpg"] and fake.put_calls == []
 
 
-def test_local_export_survives_oss_failure(uploader):
-    """image_mode=local 不初始化 OSS uploader → OSS 故障不影响本地导出。"""
-    from app.services.oss_images import OssImageUploader
-    # local 模式根本不 new uploader（export_obsidian_zip image_mode='local' 时 uploader=None）
-    # 这里验证：即使 OSS 未配置，local 导出可用
-    # （真实断言见 test_full_export_* 的 local 分支；此处验证构造函数在未配置时报错是预期的）
-    pass
+def test_local_export_survives_oss_failure(tmp_path, monkeypatch):
+    """image_mode=local 不初始化 OSS uploader → OSS 不可用不影响本地导出。
+
+    证明方式：把 OssImageUploader.__init__ 换成抛异常，再断言两条 local 导出都成功。
+    （若导出内部真的构造了 uploader，本测试会以 RuntimeError 失败。）
+    """
+    import io
+    import json
+    import zipfile
+
+    from app.config import settings
+    import app.services.oss_images as oss_mod
+    import app.services.exporter as exporter
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    # OSS 未配置（三字段全空 → oss_configured 为 False）
+    monkeypatch.setattr(settings, "oss_access_key_id", "")
+    monkeypatch.setattr(settings, "oss_access_key_secret", "")
+    monkeypatch.setattr(settings, "oss_bucket", "")
+    assert settings.oss_configured is False
+
+    # 教材产物：1 章 + 1 张被引用的图
+    md_dir = tmp_path / "md" / "b1_测试书"
+    (md_dir / "images").mkdir(parents=True)
+    (md_dir / "images" / "a.jpg").write_bytes(b"img")
+    (md_dir / "batch_01_p1-25.md").write_text(
+        "# 第一章 绪论\n正文\n![](images/a.jpg)", encoding="utf-8"
+    )
+    build_dir = tmp_path / "build" / "b1_测试书"
+    build_dir.mkdir(parents=True)
+    (build_dir / "structure.json").write_text(
+        json.dumps({
+            "pages_covered": "p1-25",
+            "chapters": [{
+                "title": "第一章 绪论", "level": 1, "page_range": "p1-25",
+                "lines": ["第一章 绪论", "正文", "![](images/a.jpg)"],
+                "children": [], "board": False,
+                "char_count": 10, "image_count": 1, "table_count": 0,
+            }],
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    def _boom(self):
+        raise AssertionError("image_mode=local 不应构造 OssImageUploader")
+
+    monkeypatch.setattr(oss_mod.OssImageUploader, "__init__", _boom)
+
+    # 1) 整书按章导出（obsidian）
+    data = exporter.export_obsidian_zip(1, "测试书", image_mode="local")
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = zf.namelist()
+    assert any(n.endswith("00_总览.md") for n in names), names
+    assert any(n.endswith("images/a.jpg") for n in names), names  # 图片打进 zip
+
+    # 2) 单文件打包导出（export_zip）
+    text = exporter.export_rebuilt(1, "测试书")
+    data2 = exporter.export_zip(1, "测试书", text, "测试书.md", image_mode="local")
+    with zipfile.ZipFile(io.BytesIO(data2)) as zf:
+        assert zf.namelist() == ["测试书.md", "images/a.jpg"]
 
 
 def test_import_reports_failure(uploader, monkeypatch):

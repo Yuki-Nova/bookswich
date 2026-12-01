@@ -147,15 +147,30 @@ def test_toc_line_old_dots_still_filtered():
 
 
 def test_toc_batch_ratio_skip_whole_batch():
-    """目录行占比 >50% 的批次整批降权，不参与标题识别。"""
+    """目录行占比 >50% 的批次整批跳过（钉生产路径 rebuild_v2）。
+
+    输入刻意混入两行「逐行目录过滤丢不掉」的内容（首行普通正文 + 末行 # 章标题），
+    目录行占比仍为 3/5 = 0.6 > 0.5。若整批 continue 生效，这两行根本不进逐行处理，
+    既不产生章节也不计入 pre_matter_chars；若整批跳过失效（变异测试把
+    `if toc_ratios... > 0.5` 改成 `if False:`），# 第一章 绪论 会切成 1 章、
+    普通正文会计入 pre_matter_chars —— 本用例据此区分两种行为。
+    """
     text = "\n".join([
+        "正文段落一",
         "第一章 事件与概率 1",
         "第二章 随机变量 3",
         "第三章 分布 5",
+        "# 第一章 绪论",
     ])
     batches = [{"idx": 1, "page_start": 1, "page_end": 3, "text": text, "content_list": None}]
-    result = structure.rebuild(batches)
+    # 前置：目录行占比确实 > 0.5，且末行不是目录行（不被逐行过滤兜住）
+    assert structure._toc_line_ratios(batches)[1] > 0.5
+    assert structure._is_toc_line("# 第一章 绪论") is False
+    # 生产路径：routes.py → structure.run → rebuild_v2（v1 rebuild 已不被调用）
+    result = structure.rebuild_v2(batches)
     assert result["chapters"] == []
+    # 整批跳过 = 批内非目录行也不进正文（chars 为 0，而非降级成前置正文）
+    assert result["pre_matter_chars"] == 0
 
 
 # ── P0-2 标题评分制 + 真树化（2026-08-15）────────────────

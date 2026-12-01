@@ -1,8 +1,10 @@
 """应用配置：从环境变量 / .env 读取。"""
+import json
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -30,6 +32,35 @@ class Settings(BaseSettings):
 
     # 可选鉴权：配置后所有 /api 请求须带 X-Auth-Token 头或 ?token=（默认空=不鉴权）
     api_token: str = ""
+
+    # CORS 允许来源（默认前端 dev server；生产反代同源时无需额外来源）
+    # 环境变量支持逗号分隔或 JSON 数组：
+    #   CORS_ORIGINS=https://a.example.com,https://b.example.com
+    #   CORS_ORIGINS=["https://a.example.com"]
+    cors_origins: Annotated[list[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _cors_origins_parse(cls, v):
+        defaults = ["http://localhost:5173", "http://127.0.0.1:5173"]
+        if v is None or v == "":
+            return defaults
+        if isinstance(v, str):
+            s = v.strip()
+            if s.startswith("["):
+                try:
+                    parsed = json.loads(s)
+                except json.JSONDecodeError:
+                    parsed = None
+                if isinstance(parsed, list):
+                    items = [str(x).strip() for x in parsed]
+                    return [x for x in items if x] or defaults
+            items = [x.strip() for x in s.split(",")]
+            return [x for x in items if x] or defaults
+        return v
 
     # 网页登录密码（B5-A，2026-08-18）：配置后 /api/auth/login 校验该密码签发会话 token，
     # 前端 SPA 登录后带 token 访问。api_token（程序）与会话 token（浏览器）皆可用。

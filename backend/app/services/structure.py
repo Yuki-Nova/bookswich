@@ -234,35 +234,6 @@ def _norm_title_relaxed(t: str) -> str:
     return _norm_title(t).replace("一", "-")
 
 
-def _extract_toc_titles(batches: list[dict]) -> set[str]:
-    """从目录页提取章节标题集合（去编号、去页码），用于 hash 兜底过滤。
-
-    目录行格式：'第十二章 宏观经济的基本指标及其衡量 …… 363'
-    提取出的标题如 '宏观经济的基本指标及其衡量'。找不到目录页时返回空集。
-    """
-    titles: set[str] = set()
-    in_toc = False
-    for batch in batches:
-        for raw_line in _split_lines_with_tables(batch["text"]):
-            line = raw_line.strip()
-            if not line:
-                continue
-            # 进入目录区：'## 目录' 或 '目 录'
-            if not in_toc and (line == "目录" or line == "目 录" or line.lstrip("#").strip() == "目录"):
-                in_toc = True
-                continue
-            if not in_toc:
-                continue
-            m = re.match(rf"^第\s*{CN_OR_AR}\s*章\s+(.+?)\s*[…….]+\s*(?:（?\d+）?)?\s*$", line)
-            if m:
-                t = m.group(1).strip()
-                # 去掉尾部多余标点/页码残留
-                t = re.sub(r"\s*[.…]\s*$", "", t).strip()
-                if t:
-                    titles.add(_norm_title(t))
-    return titles
-
-
 def _extract_toc_titles_v2(batches: list[dict]) -> set[str]:
     """P0-1 目录标题提取 v2：基于 _is_toc_line 放宽版目录行判断。
 
@@ -666,6 +637,9 @@ def rebuild_v2(batches: list[dict], book_title: str = "") -> dict:
 def rebuild(batches: list[dict], book_title: str = "") -> dict:
     """主流程：返回 structure dict。
 
+    ⚠ 已不被生产路径使用，仅保留作对照；生产走 rebuild_v2
+    （routes.py → structure.run → rebuild_v2）。
+
     book_title 仅作元数据记录（如「医药应用概率统计」），导出时书名以参数为准。
     
     structure = {
@@ -901,67 +875,6 @@ def check_section_continuity(structure: dict) -> list[str]:
 
 
 # ── 大纲报告 ──────────────────────────────────────────
-
-def build_outline_report(structure: dict, book_name: str) -> str:
-    """生成大纲报告 markdown。"""
-    chapters = structure["chapters"]
-    lines = [
-        f"# 《{book_name}》结构大纲（P0-3 重建）",
-        "",
-        f"- 覆盖页数：{structure['pages_covered']}",
-        f"- 章节数：{len(chapters)}",
-        f"- 前置部分字符（已丢弃）：{structure['pre_matter_chars']}",
-        f"- 孤儿标题（无法归入章节）：{len(structure['skipped_orphans'])}",
-        "",
-        "## 章节树",
-        "",
-    ]
-
-    total_chars = 0
-    total_images = 0
-    total_tables = 0
-    boards: list[str] = []
-
-    for ch in chapters:
-        total_chars += ch["char_count"]
-        total_images += ch["image_count"]
-        total_tables += ch["table_count"]
-        lines.append(
-            f"- **{ch['title']}**（{ch['page_range']}，{ch['char_count']}字，"
-            f"图{ch['image_count']} 表{ch['table_count']}）"
-        )
-        for sub in ch["children"]:
-            if sub.get("board"):
-                boards.append(sub["title"])
-                continue
-            indent = "  " * (sub["level"] - 1)
-            lines.append(
-                f"{indent}- {sub['title']}（{sub['page_range']}，{sub['char_count']}字）"
-            )
-
-    lines += ["", "## 统计", ""]
-    lines.append(f"- 正文字符总数：{total_chars}")
-    lines.append(f"- 图片总数：{total_images}")
-    lines.append(f"- 表格总数：{total_tables}")
-
-    warnings = check_section_continuity(structure)
-    if warnings:
-        lines += ["", "## ⚠ 质检警告", ""]
-        for w in warnings:
-            lines.append(f"- {w}")
-    if boards:
-        lines.append("")
-        lines.append("## 特殊板块（不入大纲，保留文本）")
-        for b in boards:
-            lines.append(f"- {b}")
-
-    if structure["skipped_orphans"]:
-        lines += ["", "## ⚠ 孤儿标题（待检查）", ""]
-        for s in structure["skipped_orphans"][:20]:
-            lines.append(f"- {s}")
-
-    return "\n".join(lines)
-
 
 def build_outline_report_v2(structure: dict, book_name: str) -> str:
     """P0-2 大纲报告 v2：递归渲染嵌套章节树 + 合并层级跳变警告。"""

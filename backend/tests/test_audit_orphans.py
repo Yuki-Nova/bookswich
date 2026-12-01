@@ -9,6 +9,8 @@
 """
 import pytest
 
+from pathlib import Path
+
 from app.services import audit_orphans as ao
 
 
@@ -89,3 +91,34 @@ def test_dry_run_removes_nothing(tmp_path, monkeypatch, capsys):
     )
     assert f.exists()  # dry-run 不删
     assert str(f) in removed  # 但列出将删除
+
+
+# ── CLI --delete 输出路径（2026-12-01 修 NameError）─────────────
+
+def test_cli_delete_mode_reports_and_removes(tmp_path):
+    """scripts/audit_orphans.py --delete 非 json 模式：删文件并打印已删计数。
+
+    回归 bug：输出行引用了未定义的 orphan_bytes → 删除完成后必抛 NameError
+    （文件已删但进程非零退出，运维误以为删除失败）。
+    """
+    import os
+    import subprocess
+    import sys
+
+    backend = Path(__file__).resolve().parent.parent
+    data = tmp_path / "data"
+    img_dir = data / "md" / "b1_a" / "images"
+    img_dir.mkdir(parents=True)
+    orphan = img_dir / "orphan.jpg"
+    orphan.write_bytes(b"orphan")
+    (data / "md" / "b1_a" / "batch_01_p1-25.md").write_text("无图片引用", encoding="utf-8")
+
+    env = {**os.environ, "DATA_DIR": str(data), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    r = subprocess.run(
+        [sys.executable, "scripts/audit_orphans.py", "--delete"],
+        cwd=backend, env=env, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+    )
+    assert r.returncode == 0, r.stderr
+    assert not orphan.exists()  # 确实删除
+    assert "已删 1 个" in r.stdout, r.stdout  # 输出真实计数而非 NameError

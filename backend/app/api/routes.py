@@ -182,7 +182,8 @@ async def list_books():
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT id, title, author, edition, page_count, parse_status, "
-            "parse_progress, quota_used, raw_path, created_at FROM books ORDER BY id"
+            "parse_progress, quota_used, raw_path, created_at, parse_error "
+            "FROM books ORDER BY id"
         ).fetchall()
     return {"books": [dict(r) for r in rows]}
 
@@ -450,7 +451,7 @@ async def export_markdown(
     images: str = "local",
 ):
     """下载教材 Markdown：format=rebuilt（结构重建后，默认）| raw（MinerU 原始合并）；
-    chapter 指定时只导出该章（rebuilt 支持）。
+    chapter 指定时只导出该章（仅 rebuilt 支持；raw / obsidian 传 chapter 均 400）。
     images=local（默认，图片打进 zip）| oss（图片传 OSS，md 引用改公网 URL）。"""
     from ..services import exporter
 
@@ -468,6 +469,10 @@ async def export_markdown(
         )
     try:
         if format == "obsidian":
+            if chapter is not None:
+                # 与 raw 分支对齐：obsidian 是整书按章拆分导出（MOC + 每章一目录），
+                # 不支持再按单章筛选，静默忽略参数会让调用方误以为生效。
+                raise HTTPException(400, "obsidian 格式为整书导出，不支持按章（chapter 参数）")
             zip_bytes = exporter.export_obsidian_zip(book_id, row["title"], image_mode=images)
             stem = row["title"]
             filename = f"{stem}-Obsidian.zip"

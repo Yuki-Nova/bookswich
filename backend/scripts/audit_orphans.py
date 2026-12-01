@@ -27,7 +27,6 @@ from app.config import settings
 from app.services.audit_orphans import (
     scan_dir_diff,
     scan_orphan_images,
-    dry_run_clean_orphan_images,
 )
 
 
@@ -121,7 +120,7 @@ def main() -> int:
             print(f"    {d}: {n}")
     print(f"\n动作: {mode}" + ("（列出，未删除）" if mode == "dry-run" else "（已删除）"))
     if mode == "delete":
-        print(f"  已删 {len(orphan_bytes)} 个文件")
+        print(f"  {action_detail}")
     return 0
 
 

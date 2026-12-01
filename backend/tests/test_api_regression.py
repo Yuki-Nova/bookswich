@@ -119,6 +119,22 @@ def test_export_raw_with_chapter_rejected(client):
     assert c.get("/api/books/1/export?format=raw&chapter=1").status_code == 400
 
 
+def test_export_obsidian_with_chapter_rejected(client):
+    """obsidian 是整书按章拆分导出，传 chapter 应显式 400（不再静默忽略）。"""
+    c, _ = client
+    r = c.get("/api/books/1/export?format=obsidian&chapter=1")
+    assert r.status_code == 400
+    assert "chapter" in r.json()["detail"] or "整书" in r.json()["detail"]
+
+
+def test_export_obsidian_local_ok(client):
+    """不带 chapter 的 obsidian 导出行为不变（整书 zip）。"""
+    c, _ = client
+    r = c.get("/api/books/1/export?format=obsidian&images=local")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/zip"
+
+
 def test_export_chapter_out_of_range(client):
     c, _ = client
     assert c.get("/api/books/1/export?chapter=99").status_code in (400, 422)
@@ -172,3 +188,33 @@ def test_delete_ok_removes_row(client):
     assert c.delete("/api/books/1").status_code == 200
     with get_conn() as conn:
         assert conn.execute("SELECT COUNT(*) FROM books WHERE id=1").fetchone()[0] == 0
+
+
+# ── 列表契约 ───────────────────────────────────────
+
+def test_list_books_includes_parse_error(client):
+    """GET /api/books 返回 parse_error（否则前端永远拿不到失败原因）。"""
+    from app.db import get_conn
+
+    c, _ = client
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE books SET parse_status='failed', parse_error='配额不足；网络超时' WHERE id=1"
+        )
+    r = c.get("/api/books")
+    assert r.status_code == 200
+    books = r.json()["books"]
+    assert len(books) == 1
+    assert books[0]["parse_error"] == "配额不足；网络超时"
+
+
+def test_list_books_keeps_existing_fields(client):
+    """只增不改：原有字段一个不少，且顺序在 parse_error 之前。"""
+    c, _ = client
+    r = c.get("/api/books")
+    b = r.json()["books"][0]
+    expected = [
+        "id", "title", "author", "edition", "page_count", "parse_status",
+        "parse_progress", "quota_used", "raw_path", "created_at", "parse_error",
+    ]
+    assert list(b.keys()) == expected

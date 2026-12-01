@@ -3,7 +3,7 @@
 覆盖：
 - build_compare_report：章节数 / 表格门禁原因分布（converted/kept/reasons）/
   图片缺失清单 / 质检警告 / raw vs rebuilt 体积
-- build_chapter_diff：行级 diff（eq 合并计数 / del / add）
+- build_chapter_diff_v2：行级 diff（eq 合并计数 / del / add）
 - 路由：GET /api/books/{id}/compare、/compare/chapter/{n}（404/400）
 """
 import json
