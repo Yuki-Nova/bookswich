@@ -11,6 +11,9 @@
     "verify:build": "vite build && node scripts/verify_build.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/noto-serif-sc": "^5.3.2",
     "dompurify": "^3.4.13",
     "katex": "^0.17.0",
     "marked": "^18.0.9",

@@ -1,27 +1,51 @@
 <script setup>
-// SideBySideView.vue — 并排预览：左网页内嵌 PDF 阅览器（pdf.js）+ 右 rebuilt Markdown 渲染
-// 章节切换联动：PDF 按章 page_range 起始页定位；右栏拉取 as=markdown 原文
-import { ref, watch, computed } from 'vue'
-import { marked } from 'marked'
+// SideBySideView.vue — 并排预览：左网页内嵌 PDF 阅览器（pdf.js）+ 右重建 Markdown（含 HTML 表格内 KaTeX 公式渲染）
+import { computed, ref, watch } from 'vue'
+import { Marked } from 'marked'
 import markedKatex from 'marked-katex-extension'
 import DOMPurify from 'dompurify'
+import katex from 'katex'
 import PdfViewer from './PdfViewer.vue'
 import 'katex/dist/katex.min.css'
 import { authFetch, authedUrl } from '../auth'
 
-// KaTeX 公式渲染：$...$ 行内 / $$...$$ 块级（坏公式不崩页面，原样展示）
-// nonStandard: 中文教材公式常紧贴中文/换行（`即$t$分布`、列表项内 $(G→F→t)$），
-// 标准模式要求 $ 前有空格或行首 → 开启非标准宽松匹配
-marked.use(markedKatex({
-  throwOnError: false,
-  output: 'html',
-  nonStandard: true,
-}))
-
-// 同行块级公式规范化：MinerU/导出常有 `$$公式$$` 与正文同行（甚至跨多行）的写法，
-// marked-katex-extension 的 block 规则要求 $$ 独立成行 → 预先把这类 $$...$$ 拆成独立行
 function normalizeInlineDisplay(md) {
   return md.replace(/\$\$(?!\$)([\s\S]+?)\$\$/g, (m, body) => `\n$$\n${body.trim()}\n$$\n`)
+}
+
+function renderMathTextNodes(html) {
+  if (typeof DOMParser === 'undefined' || !html.includes('$')) return html
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html')
+  const cells = doc.querySelectorAll('td, th')
+  cells.forEach((cell) => {
+    const walker = doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+    const nodes = []
+    let n
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && n.nodeValue.includes('$')) nodes.push(n)
+    }
+    for (const node of nodes) {
+      const txt = node.nodeValue
+      const parts = txt.split(/(\$\$[\s\S]+?\$\$|\$[^\n$]+?\$)/g)
+      if (parts.length <= 1) continue
+      const frag = doc.createDocumentFragment()
+      for (const part of parts) {
+        if (part.startsWith('$$') && part.endsWith('$$') && part.length > 4) {
+          const span = doc.createElement('span')
+          span.innerHTML = katex.renderToString(part.slice(2, -2).trim(), { throwOnError: false, displayMode: true })
+          frag.appendChild(span)
+        } else if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+          const span = doc.createElement('span')
+          span.innerHTML = katex.renderToString(part.slice(1, -1).trim(), { throwOnError: false, displayMode: false })
+          frag.appendChild(span)
+        } else {
+          frag.appendChild(doc.createTextNode(part))
+        }
+      }
+      node.parentNode?.replaceChild(frag, node)
+    }
+  })
+  return doc.body.firstElementChild?.innerHTML || html
 }
 
 const props = defineProps({
@@ -37,17 +61,15 @@ const loading = ref(false)
 const error = ref('')
 const copied = ref(false)
 
-// 复制当前章节 Markdown（MinerU 式「复制」按钮）
 async function copyMarkdown() {
   if (!md.value) return
   try {
     await navigator.clipboard.writeText(md.value)
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
-  } catch { /* 剪贴板被拒（非 https / 权限）忽略 */ }
+  } catch { /* 剪贴板权限拒绝时忽略 */ }
 }
 
-// 章节下拉切换 → 右栏加载 markdown
 watch(chapterNo, async (no) => {
   if (!no) return
   loading.value = true
@@ -55,7 +77,7 @@ watch(chapterNo, async (no) => {
   md.value = ''
   try {
     const r = await authFetch(`/api/books/${props.bookId}/compare/chapter/${no}?as=markdown`)
-    const d = await r.json()
+    const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(d.detail || '加载失败')
     md.value = d.markdown || ''
   } catch (e) {
@@ -70,7 +92,6 @@ watch(() => props.initialChapter, (no) => {
   if (props.chapters?.length && chapterNo.value === 0) chapterNo.value = props.chapters[0].no
 }, { immediate: true })
 
-// 当前章的 PDF 起始页（page_range "p12-28" → 12；解析失败回退 1）
 const pdfPage = computed(() => {
   const ch = (props.chapters || []).find(c => c.no === chapterNo.value)
   const m = /p(\d+)/.exec(ch?.page_range || '')
@@ -81,23 +102,32 @@ const pdfUrl = computed(() =>
   props.bookId ? authedUrl(`/api/books/${props.bookId}/pdf`) : ''
 )
 
-// markdown 渲染：相对图片路径 → 后端 media 端点（附 token query）；URL 原样
+// 每次渲染使用独立 Marked 实例，避免修改全局状态
 const renderedHtml = computed(() => {
   if (!md.value) return ''
-  marked.use({
-    renderer: {
-      image({ href, title, text }) {
-        let src = href || ''
-        if (src && !/^(https?:|data:)/i.test(src)) {
-          src = authedUrl(`/api/books/${props.bookId}/media/${src.replace(/^(\.\/|\/)/, '')}`)
-        }
-        const t = title ? ` title="${title}"` : ''
-        return `<img src="${src}" alt="${text || ''}"${t} loading="lazy">`
+  const parser = new Marked(
+    markedKatex({
+      throwOnError: false,
+      output: 'html',
+      nonStandard: true,
+    }),
+    {
+      renderer: {
+        image({ href, title, text }) {
+          let src = href || ''
+          if (src && !/^(https?:|data:)/i.test(src)) {
+            src = authedUrl(`/api/books/${props.bookId}/media/${src.replace(/^(\.\/|\/)/, '')}`)
+          }
+          const safeTitle = title ? ` title="${title.replace(/"/g, '&quot;')}"` : ''
+          const safeAlt = (text || '').replace(/"/g, '&quot;')
+          return `<img src="${src}" alt="${safeAlt}"${safeTitle} loading="lazy">`
+        },
       },
-    },
-  })
-  const raw = marked.parse(normalizeInlineDisplay(md.value), { async: false })
-  return DOMPurify.sanitize(raw)
+    }
+  )
+  const raw = parser.parse(normalizeInlineDisplay(md.value), { async: false })
+  const clean = DOMPurify.sanitize(raw)
+  return renderMathTextNodes(clean)
 })
 </script>
 
@@ -112,26 +142,26 @@ const renderedHtml = computed(() => {
         <template v-else>PDF 起始页未知</template>
         <span class="d-add"> · 左 PDF / 右 Markdown</span>
       </span>
-      <button class="link-btn sbs-copy" :disabled="!md" @click="copyMarkdown">
-        {{ copied ? '✓ 已复制' : '⧉ 复制 Markdown' }}
+      <button type="button" class="link-btn sbs-copy" :disabled="!md" @click="copyMarkdown">
+        {{ copied ? '已复制' : '复制 Markdown' }}
       </button>
     </div>
 
-    <p v-if="loading" class="msg">⏳ 加载章节…</p>
+    <p v-if="loading" class="msg">加载章节中…</p>
     <p v-else-if="error" class="msg err">{{ error }}</p>
     <p v-else-if="!chapterNo" class="msg">无章节可预览</p>
 
     <div v-else class="sbs-view">
-      <!-- 左栏：网页内嵌 PDF 阅览器 -->
-      <div class="sbs-pane sbs-pdf">
+      <div class="sbs-pane">
         <div class="sbs-pane-label">原始 PDF</div>
         <PdfViewer :pdf-url="pdfUrl" :start-page="pdfPage" />
       </div>
-      <!-- 右栏：重建后 Markdown 渲染 -->
-      <div class="sbs-pane sbs-md">
+      <div class="sbs-pane">
         <div class="sbs-pane-label">重建 Markdown</div>
-        <div v-if="!md" class="msg sbs-msg">该章节无内容</div>
-        <article v-else class="md-body" v-html="renderedHtml"></article>
+        <div class="sbs-md">
+          <div v-if="!md" class="msg sbs-msg">该章节无内容</div>
+          <article v-else class="md-body" v-html="renderedHtml"></article>
+        </div>
       </div>
     </div>
   </div>

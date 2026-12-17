@@ -10,6 +10,15 @@ export function useParseTask(booksRef, refreshBooks, refreshQuota) {
   const parseMsg = ref(null)   // {text, ok} 解析相关的消息（启动/轮询失败/完成）
   let timer = null
 
+  function stopPolling() {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    parsing.value = false
+    parsingId.value = null
+  }
+
   function schedulePoll() {
     if (timer) clearTimeout(timer)
     timer = setTimeout(poll, 4000)
@@ -21,6 +30,10 @@ export function useParseTask(booksRef, refreshBooks, refreshQuota) {
     try {
       // 超时 + 失败保护：后端重启/网络抖动不中断轮询（挂起则 15s 后重试）
       const r = await authFetch(`/api/books/${parsingId.value}`, { signal: AbortSignal.timeout(15000) })
+      if (r.status === 401) {
+        stopPolling()
+        return
+      }
       d = await r.json()
     } catch (e) {
       parseMsg.value = { text: `⚠ 进度刷新失败，自动重试：${e.message}`, ok: false }
@@ -92,5 +105,5 @@ export function useParseTask(booksRef, refreshBooks, refreshQuota) {
   }
 
   // reactive 包装：组件里 props.parseTask.xxx 自动解包（含 ref 属性）
-  return reactive({ parsingId, parsing, progress, parseMsg, startParse })
+  return reactive({ parsingId, parsing, progress, parseMsg, startParse, stopPolling })
 }

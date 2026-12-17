@@ -32,10 +32,10 @@ export const REQUIRED_TEXT = [
   '章节对比',               // ComparePanel tab 标签
 ]
 
-/** 必须出现的 CSS 设计 token / 签名样式（清峻文库校勘台的不变量）。匹配时容忍压缩（去空白）。 */
+/** 必须出现的 CSS 设计 token / 签名样式（星轨雕版校勘台的不变量）。匹配时容忍压缩（去空白）。 */
 export const REQUIRED_CSS = [
-  '--seal: #e56450',     // 朱砂印（松烟墨夜读）
-  '--bg: #13161a',       // 松烟墨纸画布
+  '--seal: #f06449',     // 朱砂印（星轨雕版夜间）
+  '--bg: #090e1a',       // 深海玄夜画布
   'color-scheme: dark',  // 深色模式声明（压缩后为 color-scheme:dark）
   '.rail',               // 可折叠书库边栏
   '.workspace',

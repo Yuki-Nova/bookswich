@@ -22,24 +22,35 @@ export function logout() {
   setToken('')
 }
 
-// 统一 fetch 包装：自动带 X-Auth-Token；401 时清 token（页面响应 401 处理）
+// 统一 fetch 包装：自动带 X-Auth-Token 与同源 cookie；401 时清 token 并通知 App 切回登录态
 export async function authFetch(url, options = {}) {
   const token = getToken()
-  const opts = { ...options }
+  const opts = { credentials: 'same-origin', ...options }
   opts.headers = { ...(options.headers || {}) }
   if (token) opts.headers['X-Auth-Token'] = token
 
-  let res
-  try {
-    res = await fetch(url, opts)
-  } catch (e) {
-    throw e
-  }
+  const res = await fetch(url, opts)
   if (res.status === 401) {
-    // 会话失效：清 token（由调用方/App 决定是否跳登录）
     logout()
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bookswich:unauthorized'))
+    }
   }
   return res
+}
+
+// 探测服务端是否开启鉴权（未配置密码时返回 auth_required: false，前端可直接进入工作台）
+export async function fetchAuthStatus() {
+  try {
+    const r = await fetch('/api/auth/status', { credentials: 'same-origin' })
+    const ct = r.headers.get('content-type') || ''
+    if (!r.ok || !ct.includes('application/json')) {
+      return { auth_required: true, password_configured: true }
+    }
+    return await r.json()
+  } catch {
+    return { auth_required: true, password_configured: true }
+  }
 }
 
 // 供 <a download href> 用的 URL：把 token 作为 ?token= 附加（download 链接带不了 header）

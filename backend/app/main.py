@@ -28,6 +28,31 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="bookswich", version="0.1.0", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def require_api_token(request, call_next):
+    """可选鉴权（B5-A）：配置 web_password / api_token 后，受保护接口须带有效 token/cookie。
+
+    - 未配置任何鉴权 → 零行为变化（本地/内网零摩擦）
+    - 校验通过任意一层：api_token（X-Auth-Token 头 / ?token=）、web 会话 token 或 HttpOnly cookie
+    - /api/auth/login 与 /api/auth/status 放行；配置鉴权时同步保护 /docs /redoc /openapi.json
+    """
+    path = request.url.path
+    is_public_auth = path.startswith("/api/auth/login") or path.startswith("/api/auth/status")
+    is_protected_doc = path in ("/docs", "/redoc", "/openapi.json")
+    if (path.startswith("/api") and not is_public_auth) or is_protected_doc:
+        if request.method != "OPTIONS" and has_auth_configured():
+            supplied = (
+                request.headers.get("x-auth-token")
+                or request.query_params.get("token")
+                or request.cookies.get("bookswich_session")
+            )
+            if not is_token_valid(supplied):
+                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+    return await call_next(request)
+
+
+# CORS 注册在鉴权中间件之后，使其位于最外层，保证 OPTIONS 预检与 401 响应均携带 CORS 头
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -35,23 +60,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.middleware("http")
-async def require_api_token(request, call_next):
-    """可选鉴权（B5-A）：配置 web_password / api_token 后，所有 /api 请求须带有效 token。
-
-    - 未配置任何鉴权 → 零行为变化（本地/内网零摩擦）
-    - 校验通过任意一层：api_token（程序调用，X-Auth-Token 头 / ?token=）
-      或 web 会话 token（前端登录后由 /api/auth/login 签发，同样是 X-Auth-Token 头）
-    - /api/auth/login 本身放行（登录入口）
-    """
-    if request.url.path.startswith("/api") and not request.url.path.startswith("/api/auth/login"):
-        if has_auth_configured():
-            supplied = request.headers.get("x-auth-token") or request.query_params.get("token")
-            if not is_token_valid(supplied):
-                return JSONResponse(status_code=401, content={"detail": "unauthorized"})
-    return await call_next(request)
 
 
 app.include_router(router, prefix="/api")

@@ -3,18 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="bookswich · 教材 PDF → Markdown 处理工具" />
+    <meta name="description" content="bookswich · 教材 PDF → Markdown 校勘工作台" />
     <title>bookswich · 教材校勘工作台</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       (function () {
         try {
           var t = localStorage.getItem('shiro-theme') || 'dark';
-          if (t === 'light') {
-            document.documentElement.setAttribute('data-theme', 'light');
-          } else {
-            document.documentElement.setAttribute('data-theme', 'dark');
-          }
+          document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
         } catch (e) {}
       })();
     </script>

@@ -12,11 +12,48 @@ token 静态可每次重算比对（无需 session 存储 / 过期管理），
 from __future__ import annotations
 
 import hashlib
+import hmac
+import threading
+import time
+from collections import defaultdict
 
 from ..config import settings
 
 # 固定盐：会话 token 确定性签名用（web_password + 盐 → 不变 token）
 _SALT = "bookswich-web-session-v1"
+
+# 登录失败滑动窗口限流：单 IP 15 分钟内失败 15 次后锁定
+_FAIL_WINDOW_SEC = 15 * 60
+_FAIL_MAX = 15
+_login_fails: dict[str, list[float]] = defaultdict(list)
+_login_lock = threading.Lock()
+
+
+def _prune(times: list[float], now: float) -> list[float]:
+    cutoff = now - _FAIL_WINDOW_SEC
+    return [t for t in times if t > cutoff]
+
+
+def is_login_blocked(ip: str) -> bool:
+    """检查 IP 是否触发登录失败限流。"""
+    now = time.monotonic()
+    with _login_lock:
+        recent = _prune(_login_fails[ip], now)
+        _login_fails[ip] = recent
+        return len(recent) >= _FAIL_MAX
+
+
+def record_login_fail(ip: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        recent = _prune(_login_fails[ip], now)
+        recent.append(now)
+        _login_fails[ip] = recent
+
+
+def clear_login_fails(ip: str) -> None:
+    with _login_lock:
+        _login_fails.pop(ip, None)
 
 
 def session_token(web_password: str | None = None) -> str:
@@ -30,10 +67,10 @@ def is_token_valid(supplied: str | None) -> bool:
     if not supplied:
         return False
     # 程序化调用 token
-    if settings.api_token and supplied == settings.api_token:
+    if settings.api_token and hmac.compare_digest(supplied, settings.api_token):
         return True
     # 浏览器会话 token（web_password 配置时）
-    if settings.web_password and supplied == session_token():
+    if settings.web_password and hmac.compare_digest(supplied, session_token()):
         return True
     return False
 

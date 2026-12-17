@@ -1,6 +1,5 @@
 <script setup>
-// ComparePanel.vue — 解析质检报告（2026-08-11 第一步：对比预览占位转真功能）
-// 摘要卡 + 警告区 + 章节明细表；「章节对比」tab 交给 ChapterDiff
+// ComparePanel.vue — 解析质检报告 / 章节对比 / 并排预览（平铺分区，无双层 card 边框）
 import { ref, watch } from 'vue'
 import ChapterDiff from './ChapterDiff.vue'
 import SideBySideView from './SideBySideView.vue'
@@ -11,13 +10,12 @@ const props = defineProps({
   bookTitle: String,
 })
 
-const tab = ref('report')      // report | diff | sidebyside
+const tab = ref('report')
 const report = ref(null)
 const loading = ref(false)
 const error = ref('')
-const diffTarget = ref(0)      // 「对比」按钮选中的章 → 传给 ChapterDiff / SideBySideView
+const diffTarget = ref(0)
 
-// 章节表「对比」→ 切到对比 tab 并选中该章
 function openDiff(no) {
   diffTarget.value = no
   tab.value = 'diff'
@@ -30,7 +28,7 @@ watch(() => props.bookId, async (id) => {
   report.value = null
   try {
     const r = await authFetch(`/api/books/${id}/compare`)
-    const d = await r.json()
+    const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(d.detail || '加载失败')
     report.value = d
   } catch (e) {
@@ -53,21 +51,20 @@ const GATE_TEXT = {
 </script>
 
 <template>
-  <section class="card compare-card">
+  <div class="compare-section">
     <div class="compare-head">
-      <h2>📊 解析质检 <span v-if="bookTitle" class="cmp-sub">《{{ bookTitle }}》</span></h2>
+      <h2>解析质检 <span v-if="bookTitle" class="cmp-sub">《{{ bookTitle }}》</span></h2>
       <div class="cmp-tabs">
-        <button class="cmp-tab" :class="{ on: tab === 'report' }" @click="tab = 'report'">质检报告</button>
-        <button class="cmp-tab" :class="{ on: tab === 'diff' }" @click="tab = 'diff'">章节对比</button>
-        <button class="cmp-tab" :class="{ on: tab === 'sidebyside' }" @click="tab = 'sidebyside'">并排预览</button>
+        <button type="button" class="cmp-tab" :class="{ on: tab === 'report' }" @click="tab = 'report'">质检报告</button>
+        <button type="button" class="cmp-tab" :class="{ on: tab === 'diff' }" @click="tab = 'diff'">章节对比</button>
+        <button type="button" class="cmp-tab" :class="{ on: tab === 'sidebyside' }" @click="tab = 'sidebyside'">并排预览</button>
       </div>
     </div>
 
-    <p v-if="loading" class="msg">⏳ 正在生成质检报告…</p>
+    <p v-if="loading" class="msg">正在生成质检报告…</p>
     <p v-else-if="error" class="msg err">{{ error }}</p>
 
     <template v-else-if="report">
-      <!-- 报告 tab -->
       <div v-if="tab === 'report'">
         <div class="cmp-summary">
           <div class="cmp-stat"><b>{{ report.chapter_count }}</b><span>章节</span></div>
@@ -83,15 +80,13 @@ const GATE_TEXT = {
           · 前置丢弃 {{ (report.pre_matter_chars / 1000).toFixed(1) }}K 字
         </div>
 
-        <!-- 警告区 -->
         <div v-if="report.warnings.length || report.images.missing.length" class="cmp-alerts">
           <div v-for="w in report.warnings" :key="w" class="cmp-alert">⚠ {{ w }}</div>
           <div v-if="report.images.missing.length" class="cmp-alert">
-            🖼 缺图 {{ report.images.missing.length }} 张：{{ report.images.missing.join('、') }}
+            缺图 {{ report.images.missing.length }} 张：{{ report.images.missing.join('、') }}
           </div>
         </div>
 
-        <!-- 表格门禁原因分布 -->
         <div v-if="report.tables.kept" class="cmp-gates">
           <span class="cmp-gate-title">保留 HTML 的表格原因：</span>
           <span v-for="(n, k) in report.tables.reasons" :key="k" class="cmp-gate-pill" :title="k">
@@ -99,7 +94,6 @@ const GATE_TEXT = {
           </span>
         </div>
 
-        <!-- 章节明细 -->
         <table class="cmp-table">
           <thead>
             <tr><th>#</th><th>章节</th><th>页</th><th>字符</th><th>图</th><th>表 转/保</th><th></th></tr>
@@ -113,7 +107,7 @@ const GATE_TEXT = {
               <td>{{ ch.image_count }}</td>
               <td>{{ ch.tables.converted }}/{{ ch.tables.kept }}</td>
               <td>
-                <button class="link-btn" @click="openDiff(ch.no)">对比</button>
+                <button type="button" class="link-btn" @click="openDiff(ch.no)">对比</button>
               </td>
             </tr>
           </tbody>
@@ -121,11 +115,21 @@ const GATE_TEXT = {
         <p v-if="!report.chapters.length" class="msg">无章节（无编号教材兜底为「全文」）</p>
       </div>
 
-      <ChapterDiff v-else-if="tab === 'diff'" :book-id="bookId" :book-title="bookTitle"
-                   :chapters="report.chapters" :initial-chapter="diffTarget" />
+      <ChapterDiff
+        v-else-if="tab === 'diff'"
+        :book-id="bookId"
+        :book-title="bookTitle"
+        :chapters="report.chapters"
+        :initial-chapter="diffTarget"
+      />
 
-      <SideBySideView v-else-if="tab === 'sidebyside'" :book-id="bookId" :book-title="bookTitle"
-                      :chapters="report.chapters" :initial-chapter="diffTarget" />
+      <SideBySideView
+        v-else-if="tab === 'sidebyside'"
+        :book-id="bookId"
+        :book-title="bookTitle"
+        :chapters="report.chapters"
+        :initial-chapter="diffTarget"
+      />
     </template>
-  </section>
+  </div>
 </template>

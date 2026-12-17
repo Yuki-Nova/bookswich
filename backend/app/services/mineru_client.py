@@ -319,14 +319,20 @@ class MineruParser:
                 errors.append(msg)
                 continue
 
-            batch_file.write_text(out["markdown"], encoding="utf-8")
-            # 图片落盘到 images/ 子目录（markdown 里的 ![](images/xxx.jpg) 相对引用）
+            # 先落盘图片与 content_list，最后写 batch_XX.md 保证 _batch_complete 检查原子性
             images = out.get("images") or []
             if images:
                 img_dir = batch_file.parent / "images"
                 img_dir.mkdir(exist_ok=True)
+                img_dir_resolved = img_dir.resolve()
                 for img in images:
-                    (img_dir / img.name).write_bytes(img.data)
+                    img_name = Path(str(img.name).replace("\\", "/")).name
+                    if not img_name or img_name in (".", ".."):
+                        continue
+                    dest_img = (img_dir / img_name).resolve()
+                    if not dest_img.is_relative_to(img_dir_resolved):
+                        continue
+                    dest_img.write_bytes(img.data)
             # content_list（若云端返回）落盘 JSON，P0-3 结构重建可能用到页码信息
             if out.get("content_list"):
                 cl_file = batch_file.with_suffix(".json")
@@ -334,6 +340,7 @@ class MineruParser:
                     json.dumps(out["content_list"], ensure_ascii=False, indent=1),
                     encoding="utf-8",
                 )
+            batch_file.write_text(out["markdown"], encoding="utf-8")
             self.quota.add(need)
             pages_used += need
             batch_files.append(str(batch_file))

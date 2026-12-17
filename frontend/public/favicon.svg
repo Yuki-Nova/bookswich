@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f0c366"/>
-      <stop offset="1" stop-color="#d69a3a"/>
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#g)"/>
-  <text x="16" y="22.5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#1a1206">b</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="10" fill="#090e1a" />
+  <circle cx="32" cy="32" r="22" stroke="#5eead4" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="3 3" />
+  <rect x="20" y="20" width="24" height="24" rx="4" fill="#f06449" />
+  <path d="M27 25h8c2.2 0 3.8 1.2 3.8 3.2 0 1.4-.8 2.4-2 2.9 1.5.5 2.4 1.6 2.4 3.3 0 2.3-1.7 3.6-4.2 3.6H27V25zm3 2.5v2.7h4.2c1.1 0 1.7-.5 1.7-1.4s-.6-1.3-1.7-1.3H30zm0 5.1v3h4.6c1.2 0 1.9-.5 1.9-1.5s-.7-1.5-1.9-1.5H30z" fill="#090e1a" />
 </svg>

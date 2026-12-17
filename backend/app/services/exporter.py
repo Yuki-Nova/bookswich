@@ -361,11 +361,12 @@ def _to_oss_links(
     uploader: oss_images.OssImageUploader,
     book_folder: str,
     src_md_dir: Path,
-) -> str:
+) -> tuple[str, list[str]]:
     """把 md 里的 images/ 相对引用上传 OSS 并替换为公网 URL。
 
     key 规则：<书名>/images/<name>（图片名是 MinerU hash，跨章天然唯一；
     整本与按章两种导出共用同一 key 空间，重复导出幂等跳过）。
+    返回 (替换后文本, 上传失败 key 列表)。
     """
     seen: set[str] = set()
     items: list[tuple[str, Path]] = []
@@ -385,8 +386,7 @@ def _to_oss_links(
     for rel, key in rel_to_key.items():
         if key in mapping:
             md_text = md_text.replace(f"({rel})", f"({mapping[key]})")
-    # 失败图返回时保持相对路径（本地可读），调用方据 failed 决定是否报错
-    return md_text
+    return md_text, failed
 
 
 def _merge_raw_batches(book_id: int, book_title: str) -> str:
@@ -455,6 +455,7 @@ def export_obsidian_zip(
     src_md_dir = settings.md_dir / f"b{book_id}_{book_title}"
     book_folder = _sanitize_filename(book_title)
     uploader = oss_images.OssImageUploader() if image_mode == "oss" else None
+    all_failed: list[str] = []
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         toc = [f"# 《{book_title}》", "", f"> 由 bookswich 生成 · {len(chapters)} 章",
@@ -466,7 +467,8 @@ def export_obsidian_zip(
             md_text = _node_to_md(ch, tables)
             toc.append(f"- [[{folder}/{_sanitize_filename(ch_title)}|{ch_title}]]")
             if uploader is not None:
-                md_text = _to_oss_links(md_text, uploader, book_folder, src_md_dir)
+                md_text, failed = _to_oss_links(md_text, uploader, book_folder, src_md_dir)
+                all_failed.extend(failed)
             zf.writestr(f"{book_folder}/{folder}/{fname}", md_text)
             # local 模式：打包该章引用的图片（保持相对路径 images/xxx.jpg 同级）
             if uploader is None:
@@ -480,6 +482,9 @@ def export_obsidian_zip(
                     if src.exists():
                         zf.writestr(f"{book_folder}/{folder}/{rel}", src.read_bytes())
         zf.writestr(f"{book_folder}/00_总览.md", "\n".join(toc))
+    if all_failed:
+        preview = ", ".join(all_failed[:5])
+        raise RuntimeError(f"OSS 图片上传失败（{len(all_failed)} 张）：{preview}")
     return buf.getvalue()
 
 
@@ -507,7 +512,10 @@ def export_zip(
     uploader = None
     if image_mode == "oss":
         uploader = oss_images.OssImageUploader()
-        md_text = _to_oss_links(md_text, uploader, _sanitize_filename(book_title), src_md_dir)
+        md_text, failed = _to_oss_links(md_text, uploader, _sanitize_filename(book_title), src_md_dir)
+        if failed:
+            preview = ", ".join(failed[:5])
+            raise RuntimeError(f"OSS 图片上传失败（{len(failed)} 张）：{preview}")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(md_name, md_text)
