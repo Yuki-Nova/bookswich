@@ -55,7 +55,9 @@ async def require_api_token(request, call_next):
 # CORS 注册在鉴权中间件之后，使其位于最外层，保证 OPTIONS 预检与 401 响应均携带 CORS 头
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=getattr(
+        settings, "cors_origins", ["http://localhost:5173", "http://127.0.0.1:5173"]
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
